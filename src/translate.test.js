@@ -406,6 +406,65 @@ describe('TranslationBatchQueue', () => {
       expect(batch.length).toBeLessThanOrEqual(2);
     }
   });
+
+  test('createBatches should respect per-call overrides', () => {
+    const q = new TranslationBatchQueue({ batchSize: 2, batchLength: 10000 });
+    const texts = ['a', 'b', 'c', 'd', 'e'];
+
+    // 默认 batchSize=2，5 个文本应分成 3 批
+    const defaultBatches = q.createBatches(texts);
+    expect(defaultBatches.length).toBe(3);
+
+    // 覆盖 batchSize=5，5 个文本应合成 1 批
+    const overrideBatches = q.createBatches(texts, { batchSize: 5 });
+    expect(overrideBatches.length).toBe(1);
+    expect(overrideBatches[0].length).toBe(5);
+
+    // 覆盖 batchSize=1，5 个文本应分成 5 批
+    const oneBatches = q.createBatches(texts, { batchSize: 1 });
+    expect(oneBatches.length).toBe(5);
+  });
+
+  test('enqueue should respect batchOptions parameter', async () => {
+    const q = new TranslationBatchQueue({ batchSize: 2 });
+    let batchSizes = [];
+    const mockApi = async (texts) => {
+      batchSizes.push(texts.length);
+      return texts.map(t => `t:${t}`);
+    };
+
+    // 使用 batchSize=5 覆盖默认值 2
+    await q.enqueue(['a', 'b', 'c', 'd', 'e'], mockApi, { targetLang: 'zh' }, { batchSize: 5 });
+    expect(batchSizes).toEqual([5]); // 一批处理完
+  });
+
+  test('setBatchOptions should update queue config', () => {
+    const q = new TranslationBatchQueue();
+    expect(q.batchSize).toBe(10);
+    expect(q.concurrency).toBe(3);
+
+    q.setBatchOptions({ batchSize: 20, concurrency: 5 });
+    expect(q.batchSize).toBe(20);
+    expect(q.concurrency).toBe(5);
+    expect(q.batchLength).toBe(10000); // 未修改的不变
+
+    q.setBatchOptions({ batchLength: 5000 });
+    expect(q.batchLength).toBe(5000);
+    expect(q.batchSize).toBe(20); // 未修改的不变
+  });
+
+  test('getBatchOptions should return current config', () => {
+    const q = new TranslationBatchQueue({ batchSize: 15, batchLength: 8000, concurrency: 4 });
+    const opts = q.getBatchOptions();
+    expect(opts).toEqual({ batchSize: 15, batchLength: 8000, concurrency: 4 });
+  });
+
+  test('default batchSize should be 10', () => {
+    const q = new TranslationBatchQueue();
+    expect(q.batchSize).toBe(10);
+    expect(q.batchLength).toBe(10000);
+    expect(q.concurrency).toBe(3);
+  });
 });
 
 // ============================================================
@@ -652,5 +711,244 @@ describe('translate (integration)', () => {
 
     // 第二次应该命中缓存，不增加 API 调用计数
     expect(callCount).toBe(1);
+  });
+});
+
+// ============ LLM 适配器单元测试 ============
+
+describe('LLM API Adapters', () => {
+  const {
+    createOpenAICompatibleTransApi,
+    createZhipuTransApi,
+    createSparkTransApi,
+    createDoubaoTransApi,
+    createQwenTransApi,
+    createDeepSeekTransApi,
+    createBaiduTransApi,
+    createHunyuanTransApi,
+    LLM_API_FACTORIES
+  } = require('./builtin-apis.js');
+
+  test('createOpenAICompatibleTransApi should throw without apiKey', () => {
+    expect(() => createOpenAICompatibleTransApi({
+      name: 'Test',
+      baseUrl: 'https://example.com/v1',
+      model: 'test-model'
+    })).toThrow(/apiKey is required/);
+  });
+
+  test('createOpenAICompatibleTransApi should create adapter with correct name', () => {
+    const adapter = createOpenAICompatibleTransApi({
+      name: 'TestAPI',
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'test-key',
+      model: 'test-model'
+    });
+    expect(adapter.name).toBe('TestAPI');
+    expect(typeof adapter.translate).toBe('function');
+  });
+
+  test('createOpenAICompatibleTransApi should handle empty texts array', async () => {
+    const adapter = createOpenAICompatibleTransApi({
+      name: 'TestAPI',
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'test-key',
+      model: 'test-model'
+    });
+    const result = await adapter.translate([], { targetLang: 'zh-CN' });
+    expect(result).toEqual([]);
+  });
+
+  test('createZhipuTransApi should create adapter with default model', () => {
+    const adapter = createZhipuTransApi('test-key');
+    expect(adapter.name).toBe('Zhipu GLM-4-Flash');
+  });
+
+  test('createZhipuTransApi should support custom model override', () => {
+    const adapter = createZhipuTransApi('test-key', { model: 'glm-4.7-flash' });
+    expect(adapter.name).toBe('Zhipu GLM-4-Flash');
+  });
+
+  test('createSparkTransApi should create adapter with default model', () => {
+    const adapter = createSparkTransApi('test-key');
+    expect(adapter.name).toBe('iFlytek Spark');
+  });
+
+  test('createDoubaoTransApi should throw without endpoint ID', () => {
+    expect(() => createDoubaoTransApi('test-key')).toThrow(/Endpoint ID/);
+  });
+
+  test('createDoubaoTransApi should create adapter with endpoint ID', () => {
+    const adapter = createDoubaoTransApi('test-key', { model: 'ep-12345' });
+    expect(adapter.name).toBe('Doubao');
+  });
+
+  test('createQwenTransApi should create adapter with default model', () => {
+    const adapter = createQwenTransApi('test-key');
+    expect(adapter.name).toBe('Alibaba Qwen');
+  });
+
+  test('createDeepSeekTransApi should create adapter with default model', () => {
+    const adapter = createDeepSeekTransApi('test-key');
+    expect(adapter.name).toBe('DeepSeek');
+  });
+
+  test('LLM_API_FACTORIES should contain all 7 providers', () => {
+    expect(Object.keys(LLM_API_FACTORIES)).toHaveLength(7);
+    expect(LLM_API_FACTORIES['Zhipu GLM-4-Flash']).toBeDefined();
+    expect(LLM_API_FACTORIES['iFlytek Spark']).toBeDefined();
+    expect(LLM_API_FACTORIES['Doubao']).toBeDefined();
+    expect(LLM_API_FACTORIES['Alibaba Qwen']).toBeDefined();
+    expect(LLM_API_FACTORIES['DeepSeek']).toBeDefined();
+    expect(LLM_API_FACTORIES['Baidu ERNIE']).toBeDefined();
+    expect(LLM_API_FACTORIES['Tencent Hunyuan']).toBeDefined();
+  });
+
+  test('createBaiduTransApi should create adapter with default model', () => {
+    const adapter = createBaiduTransApi('test-key');
+    expect(adapter.name).toBe('Baidu ERNIE');
+  });
+
+  test('createBaiduTransApi should support custom model override', () => {
+    const adapter = createBaiduTransApi('test-key', { model: 'ernie-speed-128k' });
+    expect(adapter.name).toBe('Baidu ERNIE');
+  });
+
+  test('createHunyuanTransApi should create adapter with default model', () => {
+    const adapter = createHunyuanTransApi('test-key');
+    expect(adapter.name).toBe('Tencent Hunyuan');
+  });
+
+  test('createHunyuanTransApi should support custom model override', () => {
+    const adapter = createHunyuanTransApi('test-key', { model: 'hunyuan-turbo' });
+    expect(adapter.name).toBe('Tencent Hunyuan');
+  });
+
+  test('LLM adapter should work with translate() via mock fetch', async () => {
+    // Mock global fetch to simulate LLM API response
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify(['你好世界', '这是测试'])
+          }
+        }]
+      })
+    });
+
+    const adapter = createZhipuTransApi('test-key');
+    const result = await adapter.translate(
+      ['Hello World', 'This is a test'],
+      { sourceLang: 'en', targetLang: 'zh-CN' }
+    );
+
+    expect(result).toEqual(['你好世界', '这是测试']);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    // Verify request body
+    const callArgs = global.fetch.mock.calls[0];
+    const body = JSON.parse(callArgs[1].body);
+    expect(body.model).toBe('glm-4-flash');
+    expect(body.messages).toHaveLength(2);
+    expect(body.messages[0].role).toBe('system');
+    expect(body.messages[1].role).toBe('user');
+    expect(body.stream).toBe(false);
+
+    global.fetch = originalFetch;
+  });
+
+  test('LLM adapter should parse markdown-wrapped JSON response', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: '```json\n["翻译一", "翻译二"]\n```'
+          }
+        }]
+      })
+    });
+
+    const adapter = createQwenTransApi('test-key');
+    const result = await adapter.translate(
+      ['text1', 'text2'],
+      { targetLang: 'zh-CN' }
+    );
+
+    expect(result).toEqual(['翻译一', '翻译二']);
+    global.fetch = originalFetch;
+  });
+
+  test('LLM adapter should handle HTTP error', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      text: async () => 'Rate limit exceeded'
+    });
+
+    const adapter = createDeepSeekTransApi('test-key');
+    await expect(
+      adapter.translate(['hello'], { targetLang: 'zh-CN' })
+    ).rejects.toThrow(/HTTP 429/);
+
+    global.fetch = originalFetch;
+  });
+
+  test('LLM adapter should include glossary in system prompt', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: { content: '["翻译结果"]' }
+        }]
+      })
+    });
+
+    const glossary = new Map([['AI', '人工智能'], ['ML', '机器学习']]);
+    const adapter = createZhipuTransApi('test-key');
+    await adapter.translate(
+      ['AI and ML'],
+      { sourceLang: 'en', targetLang: 'zh-CN', glossary }
+    );
+
+    const callArgs = global.fetch.mock.calls[0];
+    const body = JSON.parse(callArgs[1].body);
+    const systemContent = body.messages[0].content;
+    expect(systemContent).toContain('人工智能');
+    expect(systemContent).toContain('机器学习');
+    expect(systemContent).toContain('glossary');
+
+    global.fetch = originalFetch;
+  });
+
+  test('LLM adapter should normalize base URL correctly', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: '["ok"]' } }]
+      })
+    });
+
+    // With trailing slash
+    const adapter1 = createOpenAICompatibleTransApi({
+      name: 'Test1', baseUrl: 'https://api.test.com/v1/', apiKey: 'k', model: 'm'
+    });
+    await adapter1.translate(['a'], {});
+    expect(global.fetch.mock.calls[0][0]).toBe('https://api.test.com/v1/chat/completions');
+
+    // Already complete URL
+    const adapter2 = createOpenAICompatibleTransApi({
+      name: 'Test2', baseUrl: 'https://api.test.com/v1/chat/completions', apiKey: 'k', model: 'm'
+    });
+    await adapter2.translate(['a'], {});
+    expect(global.fetch.mock.calls[1][0]).toBe('https://api.test.com/v1/chat/completions');
+
+    global.fetch = originalFetch;
   });
 });

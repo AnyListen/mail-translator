@@ -1,6 +1,6 @@
 {
   "name": "mail-translator",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Pure JS HTML translator with three-mode switching (original/bilingual/translated) - improved version of html-translator using lower-level dependencies",
   "type": "module",
   "main": "dist/index.cjs",
@@ -19,8 +19,11 @@
     "build": "rollup -c",
     "test": "jest",
     "test:watch": "jest --watch",
-    "prepublishOnly": "npm run build",
-    "demo": "npm run build && open examples/demo.html"
+    "prepublishOnly": "npm run build && npm test",
+    "demo": "npm run build && open examples/demo.html",
+    "release:patch": "npm version patch && git push --follow-tags && npm publish",
+    "release:minor": "npm version minor && git push --follow-tags && npm publish",
+    "release:major": "npm version major && git push --follow-tags && npm publish"
   },
   "dependencies": {
     "dompurify": "^3.0.0",
@@ -45,5 +48,22 @@
     "jest-environment-jsdom": "^29.7.0",
     "rollup": "^4.62.2"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "AnyListen",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AnyListen/mail-translator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AnyListen/mail-translator/issues"
+  },
+  "homepage": "https://github.com/AnyListen/mail-translator#readme",
+  "keywords": [
+    "html",
+    "translator",
+    "bilingual",
+    "i18n",
+    "mail",
+    "dom-translation"
+  ]
 }

@@ -8,7 +8,7 @@
  * 同时导出底层模块以便高级用户自定义组合使用。
  */
 
-import { translate } from './translate.js';
+import { translate, globalBatchQueue } from './translate.js';
 import { TranslationResult, buildBilingualHTML, buildElementBilingualHTML } from './mode-manager.js';
 import {
   injectTranslationStyles,
@@ -39,12 +39,22 @@ import {
   microsoftTransApi,
   tencentTransApi,
   BUILTIN_TRANSLATOR_APIS,
-  BUILTIN_API_MAP
+  BUILTIN_API_MAP,
+  createOpenAICompatibleTransApi,
+  createZhipuTransApi,
+  createSparkTransApi,
+  createDoubaoTransApi,
+  createQwenTransApi,
+  createDeepSeekTransApi,
+  createBaiduTransApi,
+  createHunyuanTransApi,
+  LLM_API_FACTORIES
 } from './builtin-apis.js';
 
 // 重新导出所有公开 API
 export {
   translate,
+  globalBatchQueue,
   TranslationResult,
   buildBilingualHTML,
   buildElementBilingualHTML,
@@ -69,7 +79,16 @@ export {
   microsoftTransApi,
   tencentTransApi,
   BUILTIN_TRANSLATOR_APIS,
-  BUILTIN_API_MAP
+  BUILTIN_API_MAP,
+  createOpenAICompatibleTransApi,
+  createZhipuTransApi,
+  createSparkTransApi,
+  createDoubaoTransApi,
+  createQwenTransApi,
+  createDeepSeekTransApi,
+  createBaiduTransApi,
+  createHunyuanTransApi,
+  LLM_API_FACTORIES
 };
 
 /**

@@ -18,11 +18,12 @@
 - **HTML 结构零丢失** — 基于 DOM Patching 而非字符串拼接，所有标签、属性、嵌套关系完整保留
 - **占位符保护机制** — 自动将 `<img>`、`<a>`、`<br>` 等非文本元素替换为占位符，翻译后精确还原，LLM 不会破坏 HTML 结构
 - **叶子块元素提取** — 智能识别可翻译的最小语义单元（段落、标题、列表项等），避免跨块翻译导致语义错乱
-- **批量翻译 + LRU 缓存** — 内置并发控制和缓存，相同文本不重复调用 API
+- **批量翻译 + LRU 缓存** — 内置并发控制和缓存，相同文本不重复调用 API，batchSize/batchLength/concurrency 均可用户自定义
 - **XSS 安全** — 集成 `dompurify`，输入输出双重净化
 - **Node.js & 浏览器双端** — Node.js 端使用 `jsdom`，浏览器端使用原生 `DOMParser`，无需手动适配
 - **自定义译文样式** — 支持通过 `options.style` 配置译文颜色、字号、背景、分隔符等，运行时可动态修改
 - **内置翻译 API** — 提供 Microsoft Edge Translate 和 Tencent Transmart 两个免费 API，无需 API Key
+- **7 个国内大模型适配器** — 兼容 OpenAI Chat Completions 格式，支持智谱/百度/腾讯/豆包/通义千问/DeepSeek/讯飞等免费模型
 
 ## 📦 安装
 
@@ -69,6 +70,8 @@ console.log(meta.duration);     // 耗时(ms)
 
 ## 🔌 内置翻译 API
 
+### 传统翻译 API（无需 API Key）
+
 项目内置两个免费翻译 API（借鉴 kiss-translator），无需 API Key，浏览器中直接可用：
 
 | API | 说明 | 浏览器直接可用 |
@@ -85,6 +88,37 @@ const r1 = await translate(html, microsoftTransApi, { sourceLang: 'en', targetLa
 // 使用腾讯
 const r2 = await translate(html, tencentTransApi, { sourceLang: 'en', targetLang: 'zh-CN' });
 ```
+
+### 大模型翻译 API（OpenAI 兼容格式）
+
+项目内置 7 个国内大模型翻译适配器工厂，所有接口兼容 OpenAI Chat Completions 格式，只需传入 API Key 即可使用：
+
+| 厂商 | 工厂函数 | 默认免费模型 | 免费额度 | 注册方式 |
+|------|---------|-------------|---------|----------|
+| 智谱 AI | `createZhipuTransApi(key)` | GLM-4-Flash | 永久免费，无限调用 | 手机号 |
+| 百度千帆 | `createBaiduTransApi(key)` | ERNIE-Lite-8K | 永久免费，QPS 限速 | 百度账号 + 实名 |
+| 腾讯混元 | `createHunyuanTransApi(key)` | Hunyuan-Lite | 永久免费，不限 Token | 微信/QQ 登录 |
+| 火山引擎 | `createDoubaoTransApi(key, {model})` | Doubao-Lite | 每日 200 万 Tokens 刷新 | 实名认证 |
+| 阿里云百炼 | `createQwenTransApi(key)` | Qwen-Turbo | 每月 100 万 Tokens（永久） | 支付宝/淘宝 |
+| DeepSeek | `createDeepSeekTransApi(key)` | DeepSeek-Chat | 500 万+ Tokens 永久 | 手机号 |
+| 讯飞星火 | `createSparkTransApi(key)` | Spark Lite | 永久免费，无限 Token | 实名认证 |
+
+```js
+import { translate, createZhipuTransApi, createQwenTransApi } from 'mail-translator';
+
+// 创建智谱适配器（永久免费）
+const zhipuApi = createZhipuTransApi('your-zhipu-api-key');
+const result = await translate(html, zhipuApi, { sourceLang: 'en', targetLang: 'zh-CN' });
+
+// 创建通义千问适配器
+const qwenApi = createQwenTransApi('your-dashscope-api-key');
+const result2 = await translate(html, qwenApi, { sourceLang: 'en', targetLang: 'zh-CN' });
+
+// 指定模型
+const qwenPlus = createQwenTransApi('key', { model: 'qwen-plus' });
+```
+
+> **提示**：如需接入其他 OpenAI 兼容的大模型 API，可使用通用工厂函数 `createOpenAICompatibleTransApi(config)` 自行适配。
 
 ## 🔧 自定义翻译 API
 
@@ -148,6 +182,40 @@ Return ONLY a JSON array of translated strings.`;
   },
 };
 ```
+
+## 🔄 批量翻译配置
+
+通过 `options.batch` 可自定义批量翻译的分批策略，适合不同场景的性能调优：
+
+```js
+// 方式一：通过 translate() 的 options.batch 传入（每次调用可不同）
+const result = await translate(html, api, {
+  targetLang: 'zh-CN',
+  batch: { batchSize: 20, batchLength: 5000 }
+});
+
+// 方式二：直接配置全局队列（影响后续所有调用）
+import { globalBatchQueue } from 'mail-translator';
+globalBatchQueue.setBatchOptions({ batchSize: 15, concurrency: 5 });
+
+// 方式三：创建自定义队列实例
+import { TranslationBatchQueue } from 'mail-translator';
+const myQueue = new TranslationBatchQueue({
+  batchSize: 30,
+  batchLength: 20000,
+  concurrency: 8,
+  cacheMax: 500,
+  cacheTTL: 7200000  // 2小时
+});
+```
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `batchSize` | 10 | 每批最大文本数量 |
+| `batchLength` | 10000 | 每批最大字符总长度 |
+| `concurrency` | 3 | 最大并发请求数 |
+| `cacheMax` | 1000 | LRU 缓存最大条目数 |
+| `cacheTTL` | 3600000 | 缓存过期时间（毫秒） |
 
 ## 🎨 自定义译文样式
 
@@ -298,7 +366,7 @@ const css = getTranslationCSSText({ target: { color: 'red' } });
 ## 🧪 测试
 
 ```bash
-npm test            # 运行单元测试（59 个测试用例）
+npm test            # 运行单元测试（84 个测试用例）
 npm run test:watch  # 监听模式
 ```
 
@@ -360,7 +428,7 @@ mail-translator/
 │   ├── lru-cache.js          # 自实现 LRU 缓存
 │   ├── style-injector.js     # 原生 CSS 注入 + 自定义样式
 │   ├── mode-manager.js       # TranslationResult + 三态切换 + 样式管理
-│   ├── builtin-apis.js       # 内置翻译 API（Microsoft + Tencent）
+│   ├── builtin-apis.js       # 内置翻译 API（Microsoft + Tencent + 7个LLM适配器）
 │   └── translate.test.js     # 单元测试
 ├── examples/
 │   └── demo.html             # 单文件演示页面（引用 dist/ 构建产物）

@@ -13,7 +13,7 @@ export class TranslationBatchQueue {
   /**
    * @param {Object} [options]
    * @param {number} [options.concurrency=3] 最大并发数
-   * @param {number} [options.batchSize=20] 每批最大文本数量
+   * @param {number} [options.batchSize=10] 每批最大文本数量
    * @param {number} [options.batchLength=10000] 每批最大字符长度
    * @param {number} [options.cacheMax=1000] 缓存最大条目数
    * @param {number} [options.cacheTTL=3600000] 缓存过期时间（毫秒），默认 1 小时
@@ -21,7 +21,7 @@ export class TranslationBatchQueue {
   constructor(options = {}) {
     const {
       concurrency = 3,
-      batchSize = 20,
+      batchSize = 10,
       batchLength = 10000,
       cacheMax = 1000,
       cacheTTL = 3600000
@@ -45,13 +45,41 @@ export class TranslationBatchQueue {
   }
 
   /**
+   * 更新批量配置（运行时动态调整）
+   * @param {Object} options
+   * @param {number} [options.batchSize] 每批最大文本数量
+   * @param {number} [options.batchLength] 每批最大字符长度
+   * @param {number} [options.concurrency] 最大并发数
+   */
+  setBatchOptions(options = {}) {
+    if (options.batchSize !== undefined) this.batchSize = options.batchSize;
+    if (options.batchLength !== undefined) this.batchLength = options.batchLength;
+    if (options.concurrency !== undefined) this.concurrency = options.concurrency;
+  }
+
+  /**
+   * 获取当前批量配置
+   * @returns {{batchSize: number, batchLength: number, concurrency: number}}
+   */
+  getBatchOptions() {
+    return {
+      batchSize: this.batchSize,
+      batchLength: this.batchLength,
+      concurrency: this.concurrency
+    };
+  }
+
+  /**
    * 将翻译任务加入队列
    * @param {string[]} texts - 待翻译的文本数组
    * @param {(texts: string[], options: Object) => Promise<string[]>} transApi - 翻译 API 函数
    * @param {Object} options - 翻译选项
+   * @param {Object} [batchOptions] - 本次调用的批量配置覆盖
+   * @param {number} [batchOptions.batchSize] 本次每批最大文本数量
+   * @param {number} [batchOptions.batchLength] 本次每批最大字符长度
    * @returns {Promise<string[]>}
    */
-  async enqueue(texts, transApi, options) {
+  async enqueue(texts, transApi, options, batchOptions) {
     if (!texts || texts.length === 0) {
       return [];
     }
@@ -83,8 +111,8 @@ export class TranslationBatchQueue {
       return cachedResults;
     }
 
-    // 步骤2: 分批处理未命中的文本
-    const batches = this.createBatches(uncachedTexts);
+    // 步骤2: 分批处理未命中的文本（支持 per-call 覆盖）
+    const batches = this.createBatches(uncachedTexts, batchOptions);
 
     // 步骤3: 通过并发限制器提交各批次
     const batchPromises = batches.map((batch) => {
@@ -174,9 +202,14 @@ export class TranslationBatchQueue {
   /**
    * 贪心策略分批
    * @param {string[]} texts
+   * @param {Object} [overrides] - 可选的批量配置覆盖
+   * @param {number} [overrides.batchSize] 每批最大文本数量
+   * @param {number} [overrides.batchLength] 每批最大字符长度
    * @returns {string[][]}
    */
-  createBatches(texts) {
+  createBatches(texts, overrides) {
+    const batchSize = (overrides && overrides.batchSize) || this.batchSize;
+    const batchLength = (overrides && overrides.batchLength) || this.batchLength;
     const batches = [];
     let currentBatch = [];
     let currentLength = 0;
@@ -184,8 +217,8 @@ export class TranslationBatchQueue {
     for (const text of texts) {
       const textLength = text.length;
       if (
-        currentBatch.length >= this.batchSize ||
-        (currentLength + textLength > this.batchLength && currentBatch.length > 0)
+        currentBatch.length >= batchSize ||
+        (currentLength + textLength > batchLength && currentBatch.length > 0)
       ) {
         batches.push(currentBatch);
         currentBatch = [];

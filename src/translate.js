@@ -18,7 +18,8 @@ import {
 } from './mode-manager.js';
 
 // 全局批量翻译队列实例（单例）
-const globalBatchQueue = new TranslationBatchQueue();
+// 用户可通过 translate() 的 options.batch 传入配置，或直接调用 globalBatchQueue.setBatchOptions()
+export const globalBatchQueue = new TranslationBatchQueue();
 
 /**
  * 核心翻译入口函数
@@ -85,10 +86,12 @@ export async function translate(html, transApi, options = {}) {
 
     let translatedTexts;
     try {
+      // 支持用户通过 options.batch 配置批量翻译参数（batchSize / batchLength）
       translatedTexts = await globalBatchQueue.enqueue(
         textsToTranslate,
         (texts, opts) => transApi.translate(texts, opts),
-        translateOptions
+        translateOptions,
+        options.batch
       );
     } catch (apiError) {
       console.error('Translation API call failed, falling back to original:', apiError);

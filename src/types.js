@@ -8,11 +8,19 @@
  */
 
 /**
+ * @typedef {Object} BatchOptions
+ * @property {number} [batchSize=10] 每批最大文本数量
+ * @property {number} [batchLength=10000] 每批最大字符长度
+ */
+
+/**
  * @typedef {Object} TranslateOptions
  * @property {string} sourceLang
  * @property {string} targetLang
  * @property {string} [context]
  * @property {Map<string, string>} [glossary]
+ * @property {BatchOptions} [batch] 批量翻译配置
+ * @property {import('./style-injector.js').StyleConfig} [style] 样式配置
  */
 
 /**
