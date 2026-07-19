@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mail-translator 演示</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: #f5f7fa;
+      color: #1a1a1a;
+      font-size: 14px;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff;
+      padding: 12px 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    header .meta {
+      font-size: 12px;
+      opacity: 0.85;
+    }
+    .main {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    /* 左侧输入面板占比 32% */
+    .panel.left {
+      flex: 0 0 32%;
+      max-width: 32%;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+      overflow: hidden;
+      border-right: 1px solid #e0e4ea;
+      background: #fff;
+    }
+    .panel.right {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+      overflow: hidden;
+      background: #fafbfc;
+    }
+    .form-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    label {
+      font-size: 13px;
+      color: #4a5568;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    select {
+      padding: 6px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      font-size: 13px;
+      background: #fff;
+      color: #1a1a1a;
+      outline: none;
+      transition: border-color 0.15s;
+      min-width: 100px;
+    }
+    select:focus {
+      border-color: #667eea;
+      box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.15);
+    }
+    button {
+      padding: 8px 18px;
+      border: none;
+      border-radius: 4px;
+      background: #667eea;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover:not(:disabled) { background: #5568d3; }
+    button:disabled { background: #c0c0c0; cursor: not-allowed; }
+    textarea {
+      flex: 1;
+      padding: 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      font-family: 'SF Mono', Monaco, Menlo, Consolas, 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      resize: none;
+      outline: none;
+      transition: border-color 0.15s;
+      min-height: 200px;
+    }
+    textarea:focus { border-color: #667eea; box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.15); }
+    .status {
+      font-size: 12px;
+      color: #5a6478;
+      min-height: 18px;
+    }
+    .status.error { color: #c53030; }
+    .status.success { color: #2f855a; }
+    .status.loading { color: #3182ce; }
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid #e0e4ea;
+    }
+    .tab {
+      padding: 8px 16px;
+      background: transparent;
+      color: #5a6478;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab.active {
+      color: #667eea;
+      border-bottom-color: #667eea;
+    }
+    .tab:hover:not(.active) { color: #4a5568; }
+    .preview-container {
+      flex: 1;
+      border: 1px solid #e0e4ea;
+      border-radius: 4px;
+      background: #fff;
+      overflow: auto;
+      padding: 16px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .preview-container.empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #a0aec0;
+      font-size: 13px;
+      font-style: italic;
+    }
+    /* 用 :where() 降低优先级至 0,0,1，确保 .kt-* 样式（0,1,0）能覆盖 all: revert */
+    :where(.preview-container) h1,
+    :where(.preview-container) h2,
+    :where(.preview-container) h3,
+    :where(.preview-container) p,
+    :where(.preview-container) div,
+    :where(.preview-container) span,
+    :where(.preview-container) a,
+    :where(.preview-container) strong,
+    :where(.preview-container) em,
+    :where(.preview-container) ul,
+    :where(.preview-container) li,
+    :where(.preview-container) table,
+    :where(.preview-container) tr,
+    :where(.preview-container) td,
+    :where(.preview-container) article,
+    :where(.preview-container) header,
+    :where(.preview-container) section,
+    :where(.preview-container) footer {
+      all: revert;
+    }
+    /* mail-translator 三态切换 CSS —— 仅保留 display 规则，
+       .kt-target/.kt-separator 等视觉样式由 getCSS() 动态注入 <head> */
+    [data-kt-mode="original"] .kt-target,
+    [data-kt-mode="original"] .kt-target-wrapper,
+    [data-kt-mode="original"] .kt-separator { display: none !important; }
+    [data-kt-mode="translated"] .kt-source,
+    [data-kt-mode="translated"] .kt-separator { display: none !important; }
+    .metadata {
+      background: #edf2f7;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #4a5568;
+      font-family: 'SF Mono', Monaco, Menlo, Consolas, monospace;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 16px;
+    }
+    .metadata strong { color: #1a1a1a; }
+    .examples {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .examples button {
+      padding: 4px 10px;
+      background: #edf2f7;
+      color: #4a2984;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .examples button:hover:not(:disabled) { background: #e2e8f0; }
+
+    /* 样式自定义面板 */
+    .style-panel {
+      border: 1px solid #e0e4ea;
+      border-radius: 4px;
+      background: #f8f9fb;
+      overflow: hidden;
+    }
+    .style-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: #edf2f7;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: #4a5568;
+      user-select: none;
+    }
+    .style-panel-header:hover { background: #e2e8f0; }
+    .style-panel-header .arrow { transition: transform 0.2s; }
+    .style-panel.collapsed .arrow { transform: rotate(-90deg); }
+    .style-panel-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 400px;
+      overflow-y: auto;
+      transition: max-height 0.2s ease;
+    }
+    .style-panel.collapsed .style-panel-body {
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      overflow: hidden;
+    }
+    .style-row {
+      display: grid;
+      grid-template-columns: 70px 1fr 70px 1fr;
+      gap: 4px 6px;
+      align-items: center;
+      font-size: 11px;
+      color: #4a5568;
+    }
+    .style-row label { font-size: 11px; color: #4a5568; }
+    .style-row input[type="color"] {
+      width: 100%;
+      height: 24px;
+      padding: 0;
+      border: 1px solid #d1d5db;
+      border-radius: 3px;
+      cursor: pointer;
+      background: #fff;
+    }
+    .style-row input[type="number"] {
+      width: 100%;
+      padding: 3px 6px;
+      border: 1px solid #d1d5db;
+      border-radius: 3px;
+      font-size: 11px;
+      outline: none;
+    }
+    .style-row select {
+      padding: 3px 6px;
+      border: 1px solid #d1d5db;
+      border-radius: 3px;
+      font-size: 11px;
+      min-width: 0;
+    }
+    .style-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #5a6478;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      margin-top: 4px;
+      padding-bottom: 2px;
+      border-bottom: 1px solid #e0e4ea;
+    }
+    .style-custom-css {
+      width: 100%;
+      min-height: 50px;
+      padding: 6px;
+      border: 1px solid #d1d5db;
+      border-radius: 3px;
+      font-family: 'SF Mono', Monaco, Menlo, Consolas, monospace;
+      font-size: 10px;
+      line-height: 1.4;
+      resize: vertical;
+      outline: none;
+    }
+    .style-custom-css:focus { border-color: #667eea; }
+    .style-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .style-actions button {
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      flex: 1;
+    }
+    .style-actions button.apply { background: #48bb78; }
+    .style-actions button.apply:hover:not(:disabled) { background: #38a169; }
+    .style-actions button.reset { background: #edf2f7; color: #4a5568; border: 1px solid #d1d5db; }
+    .style-actions button.reset:hover:not(:disabled) { background: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>mail-translator 演示</h1>
+      <div class="meta">基于 dompurify + jsdom 的纯 JS HTML 翻译库 · 三态切换</div>
+    </header>
+    <div class="main">
+      <!-- 左侧：输入面板（占 32%） -->
+      <div class="panel left">
+        <div class="form-row">
+          <label>
+            翻译 API
+            <select id="apiSelect"></select>
+          </label>
+          <label>
+            源语言
+            <select id="sourceLangSelect">
+              <option value="auto">自动检测</option>
+              <option value="en">English</option>
+              <option value="zh-CN">中文（简体）</option>
+              <option value="zh-TW">中文（繁体）</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="es">Español</option>
+              <option value="ru">Русский</option>
+              <option value="ar">العربية</option>
+            </select>
+          </label>
+          <label>
+            目标语言
+            <select id="targetLangSelect">
+              <option value="zh-CN">中文（简体）</option>
+              <option value="zh-TW">中文（繁体）</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="es">Español</option>
+              <option value="ru">Русский</option>
+              <option value="ar">العربية</option>
+            </select>
+          </label>
+          <button id="translateBtn">翻译</button>
+        </div>
+        <div class="examples" id="examples">
+          <button data-example="simple">简单段落</button>
+          <button data-example="email">邮件样式</button>
+          <button data-example="ecommerce">电商卡片</button>
+          <button data-example="nested">嵌套结构</button>
+          <button data-example="clear">清空</button>
+        </div>
+        <!-- 译文样式自定义面板 -->
+        <div class="style-panel collapsed" id="stylePanel">
+          <div class="style-panel-header" id="stylePanelHeader">
+            <span>译文样式自定义</span>
+            <span class="arrow">▼</span>
+          </div>
+          <div class="style-panel-body">
+            <div class="style-section-title">译文文字</div>
+            <div class="style-row">
+              <label>颜色</label>
+              <input type="color" id="style-target-color" value="#0066cc" />
+              <label>字号</label>
+              <input type="number" id="style-target-fontSize" value="14" min="10" max="32" />
+            </div>
+            <div class="style-row">
+              <label>背景色</label>
+              <input type="color" id="style-target-bgColor" value="#e6f0ff" />
+              <label>圆角</label>
+              <input type="number" id="style-target-borderRadius" value="3" min="0" max="20" />
+            </div>
+            <div class="style-row">
+              <label>粗细</label>
+              <select id="style-target-fontWeight">
+                <option value="normal">正常</option>
+                <option value="bold">粗体</option>
+                <option value="300">细体</option>
+                <option value="600">半粗</option>
+              </select>
+              <label>内边距</label>
+              <input type="text" id="style-target-padding" value="2px 6px" />
+            </div>
+
+            <div class="style-section-title">分隔符</div>
+            <div class="style-row">
+              <label>颜色</label>
+              <input type="color" id="style-sep-color" value="#d0d7de" />
+              <label>高度</label>
+              <input type="number" id="style-sep-height" value="1" min="0" max="10" />
+            </div>
+            <div class="style-row">
+              <label>样式</label>
+              <select id="style-sep-style">
+                <option value="solid">实线</option>
+                <option value="dashed">虚线</option>
+                <option value="dotted">点线</option>
+                <option value="none">无</option>
+              </select>
+              <label>外边距</label>
+              <input type="text" id="style-sep-margin" value="6px 0" />
+            </div>
+
+            <div class="style-section-title">自定义 CSS</div>
+            <textarea class="style-custom-css" id="styleCustomCSS" placeholder="/* 自定义 CSS，优先级最高 */&#10;.kt-target { text-decoration: underline; }"></textarea>
+
+            <div class="style-actions">
+              <button class="apply" id="applyStyleBtn">应用样式</button>
+              <button class="reset" id="resetStyleBtn">恢复默认</button>
+            </div>
+          </div>
+        </div>
+        <textarea id="htmlInput" placeholder="在此输入 HTML..."></textarea>
+        <div class="status" id="status"></div>
+      </div>
+      <!-- 右侧：结果面板（占 68%） -->
+      <div class="panel right">
+        <div class="tabs" id="tabs">
+          <button class="tab" data-mode="original">原文</button>
+          <button class="tab" data-mode="translated">译文</button>
+          <button class="tab active" data-mode="bilingual">双语</button>
+        </div>
+        <div class="preview-container empty" id="preview">
+          点击「翻译」按钮查看结果
+        </div>
+        <div class="metadata" id="metadata" style="display: none;">
+          <div><strong>翻译单元数:</strong> <span id="meta-unitCount">-</span></div>
+          <div><strong>字符总数:</strong> <span id="meta-charCount">-</span></div>
+          <div><strong>API 调用:</strong> <span id="meta-apiCallCount">-</span></div>
+          <div><strong>耗时:</strong> <span id="meta-duration">-</span> ms</div>
+          <div><strong>缓存命中率:</strong> <span id="meta-cacheHitRate">-</span></div>
+          <div><strong>当前模式:</strong> <span id="meta-mode">-</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 引用项目构建产物（IIFE 格式，暴露全局变量 MailTranslator） -->
+  <script src="../dist/mail-translator.browser.js"></script>
+  <script>
+    // 从全局变量获取 mail-translator API
+    const { translate, BUILTIN_TRANSLATOR_APIS, BUILTIN_API_MAP, DEFAULT_STYLE_CONFIG } = window.MailTranslator;
+
+    // ============ DOM 引用 ============
+    const apiSelect = document.getElementById('apiSelect');
+    const sourceLangSelect = document.getElementById('sourceLangSelect');
+    const targetLangSelect = document.getElementById('targetLangSelect');
+    const translateBtn = document.getElementById('translateBtn');
+    const htmlInput = document.getElementById('htmlInput');
+    const statusEl = document.getElementById('status');
+    const previewEl = document.getElementById('preview');
+    const metadataEl = document.getElementById('metadata');
+    const tabsEl = document.getElementById('tabs');
+    const examplesEl = document.getElementById('examples');
+    const stylePanel = document.getElementById('stylePanel');
+    const stylePanelHeader = document.getElementById('stylePanelHeader');
+    const applyStyleBtn = document.getElementById('applyStyleBtn');
+    const resetStyleBtn = document.getElementById('resetStyleBtn');
+
+    // ============ 状态 ============
+    let currentResult = null;
+    let currentMode = 'bilingual';
+
+    // ============ 初始化 API 下拉 ============
+    for (const api of BUILTIN_TRANSLATOR_APIS) {
+      const opt = document.createElement('option');
+      opt.value = api.name;
+      opt.textContent = api.name;
+      apiSelect.appendChild(opt);
+    }
+
+    // ============ 示例 HTML ============
+    const EXAMPLES = {
+      simple: `<div>
+  <h2>Welcome to our service</h2>
+  <p>Hello <strong>World</strong>! This is a simple demo of <a href="https://example.com">mail-translator</a>.</p>
+  <p>Best regards,<br/>The Team</p>
+</div>`,
+      email: `<div class="email-card">
+  <table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td><h1>Your Order Confirmation</h1></td>
+    </tr>
+    <tr>
+      <td>
+        <p>Dear Customer,</p>
+        <p>Thank you for your purchase. Your order <strong>#12345</strong> has been confirmed.</p>
+        <p>Estimated delivery: <em>3-5 business days</em>.</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p>Best regards,<br/>Customer Service Team</p>
+      </td>
+    </tr>
+  </table>
+  <img src="https://example.com/logo.png" alt="Company Logo" width="120"/>
+</div>`,
+      ecommerce: `<div class="product-card">
+  <h3>Premium Wireless Headphones</h3>
+  <p class="price">$299.99 <span class="original-price">$399.99</span></p>
+  <ul>
+    <li>Active noise cancellation</li>
+    <li>30-hour battery life</li>
+    <li>Bluetooth 5.2 connectivity</li>
+  </ul>
+  <p><a href="https://shop.example.com/buy">Buy now</a> or <a href="https://shop.example.com/learn">learn more</a>.</p>
+</div>`,
+      nested: `<article>
+  <header>
+    <h2>Understanding JavaScript Frameworks</h2>
+    <p>By <strong>Jane Doe</strong> · Published on <em>March 15, 2024</em></p>
+  </header>
+  <section>
+    <p>In this article, we explore the <strong>evolution</strong> of JavaScript frameworks over the past decade.</p>
+    <p>From <a href="https://jquery.com">jQuery</a> to <a href="https://reactjs.org">React</a>, the landscape has changed dramatically.</p>
+  </section>
+  <footer>
+    <p>Tags: <span>JavaScript</span>, <span>Frameworks</span>, <span>Web Development</span></p>
+  </footer>
+</article>`
+    };
+
+    // ============ 示例按钮事件 ============
+    examplesEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-example]');
+      if (!btn) return;
+      const key = btn.dataset.example;
+      if (key === 'clear') {
+        htmlInput.value = '';
+      } else if (EXAMPLES[key]) {
+        htmlInput.value = EXAMPLES[key];
+      }
+    });
+
+    // ============ Tab 切换 ============
+    tabsEl.addEventListener('click', (e) => {
+      const tab = e.target.closest('.tab');
+      if (!tab || !currentResult) return;
+      currentMode = tab.dataset.mode;
+      tabsEl.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentResult.setMode(currentMode);
+      renderPreview();
+      updateMetadata();
+    });
+
+    // ============ 渲染预览 ============
+    function renderPreview() {
+      if (!currentResult) {
+        previewEl.classList.add('empty');
+        previewEl.textContent = '点击「翻译」按钮查看结果';
+        return;
+      }
+      previewEl.classList.remove('empty');
+
+      // 将当前样式注入到 <head>（确保 CSS 正确生效，避免 innerHTML <style> 不可靠）
+      const css = currentResult.getCSS();
+      let styleEl = document.getElementById('mail-translator-dynamic-style');
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = 'mail-translator-dynamic-style';
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = css;
+
+      // 设置 data-kt-mode 到 previewEl 自身，驱动三态切换
+      previewEl.setAttribute('data-kt-mode', currentMode);
+
+      // 渲染 HTML 内容（bilingual 用 raw 版本，不含内联 <style>）
+      if (currentMode === 'bilingual') {
+        previewEl.innerHTML = currentResult.getBilingualHTMLRaw();
+      } else {
+        previewEl.innerHTML = currentResult.getHTML(currentMode);
+      }
+    }
+
+    function updateMetadata() {
+      if (!currentResult) {
+        metadataEl.style.display = 'none';
+        return;
+      }
+      const meta = currentResult.getMetadata();
+      metadataEl.style.display = 'grid';
+      document.getElementById('meta-unitCount').textContent = meta.unitCount;
+      document.getElementById('meta-charCount').textContent = meta.charCount;
+      document.getElementById('meta-apiCallCount').textContent = meta.apiCallCount;
+      document.getElementById('meta-duration').textContent = meta.duration;
+      document.getElementById('meta-cacheHitRate').textContent = (meta.cacheHitRate * 100).toFixed(0) + '%';
+      document.getElementById('meta-mode').textContent = currentMode;
+    }
+
+    // ============ 状态显示 ============
+    function setStatus(text, type) {
+      statusEl.textContent = text;
+      statusEl.className = 'status' + (type ? ' ' + type : '');
+    }
+
+    // ============ 样式自定义面板 ============
+
+    // 面板折叠/展开
+    stylePanelHeader.addEventListener('click', () => {
+      stylePanel.classList.toggle('collapsed');
+    });
+
+    // 从输入控件构建样式配置
+    function getCurrentStyleConfig() {
+      const targetColor = document.getElementById('style-target-color').value;
+      const targetFontSize = document.getElementById('style-target-fontSize').value;
+      const targetBgColor = document.getElementById('style-target-bgColor').value;
+      const targetBorderRadius = document.getElementById('style-target-borderRadius').value;
+      const targetFontWeight = document.getElementById('style-target-fontWeight').value;
+      const targetPadding = document.getElementById('style-target-padding').value;
+      const sepColor = document.getElementById('style-sep-color').value;
+      const sepHeight = document.getElementById('style-sep-height').value;
+      const sepStyle = document.getElementById('style-sep-style').value;
+      const sepMargin = document.getElementById('style-sep-margin').value;
+      const customCSS = document.getElementById('styleCustomCSS').value.trim();
+
+      return {
+        target: {
+          color: targetColor,
+          fontSize: targetFontSize + 'px',
+          fontWeight: targetFontWeight,
+          backgroundColor: targetBgColor,
+          borderRadius: targetBorderRadius + 'px',
+          padding: targetPadding
+        },
+        separator: {
+          display: sepStyle === 'none' ? 'none' : 'block',
+          height: sepHeight + 'px',
+          backgroundColor: sepColor,
+          borderStyle: 'none',
+          margin: sepMargin
+        },
+        customCSS: customCSS || undefined
+      };
+    }
+
+    // 将样式配置回填到输入控件
+    function applyStyleConfigToInputs(config) {
+      if (!config) return;
+      if (config.target) {
+        if (config.target.color) document.getElementById('style-target-color').value = config.target.color;
+        if (config.target.fontSize) {
+          document.getElementById('style-target-fontSize').value = parseInt(config.target.fontSize) || 14;
+        }
+        if (config.target.backgroundColor) {
+          document.getElementById('style-target-bgColor').value = config.target.backgroundColor;
+        }
+        if (config.target.borderRadius) {
+          document.getElementById('style-target-borderRadius').value = parseInt(config.target.borderRadius) || 3;
+        }
+        if (config.target.fontWeight) {
+          document.getElementById('style-target-fontWeight').value = config.target.fontWeight;
+        }
+        if (config.target.padding) {
+          document.getElementById('style-target-padding').value = config.target.padding;
+        }
+      }
+      if (config.separator) {
+        if (config.separator.backgroundColor) {
+          document.getElementById('style-sep-color').value = config.separator.backgroundColor;
+        }
+        if (config.separator.height) {
+          document.getElementById('style-sep-height').value = parseInt(config.separator.height) || 1;
+        }
+        if (config.separator.display === 'none') {
+          document.getElementById('style-sep-style').value = 'none';
+        }
+        if (config.separator.margin) {
+          document.getElementById('style-sep-margin').value = config.separator.margin;
+        }
+      }
+      if (config.customCSS) {
+        document.getElementById('styleCustomCSS').value = config.customCSS;
+      }
+    }
+
+    // 应用样式按钮
+    applyStyleBtn.addEventListener('click', () => {
+      const config = getCurrentStyleConfig();
+      if (currentResult) {
+        currentResult.setStyle(config);
+        renderPreview();
+        setStatus('样式已应用', 'success');
+      } else {
+        setStatus('请先翻译后再应用样式', 'error');
+      }
+    });
+
+    // 恢复默认样式
+    resetStyleBtn.addEventListener('click', () => {
+      applyStyleConfigToInputs(DEFAULT_STYLE_CONFIG);
+      if (currentResult) {
+        currentResult.setStyle(null);
+        renderPreview();
+        setStatus('已恢复默认样式', 'success');
+      }
+    });
+
+    // ============ 翻译按钮 ============
+    translateBtn.addEventListener('click', async () => {
+      const html = htmlInput.value.trim();
+      if (!html) {
+        setStatus('请输入 HTML 内容', 'error');
+        return;
+      }
+
+      const apiName = apiSelect.value;
+      const transApi = BUILTIN_API_MAP[apiName];
+      if (!transApi) {
+        setStatus(`未找到翻译 API: ${apiName}`, 'error');
+        return;
+      }
+
+      const options = {
+        sourceLang: sourceLangSelect.value,
+        targetLang: targetLangSelect.value,
+        style: getCurrentStyleConfig()
+      };
+
+      translateBtn.disabled = true;
+      setStatus(`正在使用 ${apiName} 翻译...（${options.sourceLang} → ${options.targetLang}）`, 'loading');
+
+      const startTime = Date.now();
+      try {
+        currentResult = await translate(html, transApi, options);
+        const elapsed = Date.now() - startTime;
+        renderPreview();
+        updateMetadata();
+
+        const meta = currentResult.getMetadata();
+        setStatus(
+          `翻译完成 (${elapsed}ms, ${meta.unitCount} 个翻译单元, ${meta.apiCallCount} 次 API 调用)`,
+          'success'
+        );
+
+        // 默认激活双语 tab
+        tabsEl.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tabsEl.querySelector('.tab[data-mode="bilingual"]').classList.add('active');
+        currentMode = 'bilingual';
+        currentResult.setMode('bilingual');
+        renderPreview();
+        updateMetadata();
+      } catch (err) {
+        console.error('Translation failed:', err);
+        setStatus(`翻译失败: ${err.message}`, 'error');
+      } finally {
+        translateBtn.disabled = false;
+      }
+    });
+
+    // ============ 初始示例 ============
+    htmlInput.value = EXAMPLES.simple;
+    setStatus('就绪。点击「翻译」按钮开始。');
+  </script>
+</body>
+</html>
